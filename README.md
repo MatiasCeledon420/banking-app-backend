@@ -1,188 +1,108 @@
-# 🏦 Banking Microservices App — Spring Boot
+# Banking Microservices App
 
-A fully structured banking backend built with **Spring Boot 3** and a **microservices architecture**.
+A small banking backend built with **Spring Boot 3** as a way to experiment with and learn about **microservices architecture**.
 
----
+The project is split into several independent services, each responsible for a specific part of the application. They communicate through HTTP when a direct response is needed, and through **Apache Kafka** for asynchronous events such as notifications.
 
-## 🏗️ Architecture Overview
+## Architecture
 
-```
-                        ┌──────────────────────────────────────────────────┐
-                        │                  CLIENT / BROWSER                │
-                        └─────────────────────┬────────────────────────────┘
-                                              │ HTTP
-                        ┌─────────────────────▼────────────────────────────┐
-                        │              API GATEWAY  :8080                  │
-                        │    (Spring Cloud Gateway + Load Balancing)       │
-                        └────────┬──────────────────────────┬──────────────┘
-                                 │ lb://account-service     │ lb://transaction-service
-              ┌──────────────────▼──────────┐   ┌───────────▼─────────────────┐
-              │   ACCOUNT SERVICE  :8081    │   │  TRANSACTION SERVICE :8082  │
-              │  - Create accounts          │◄──│  - Deposit / Withdraw       │
-              │  - Get balance              │   │  - Transfer funds           │
-              │  - Credit / Debit           │   │  - Transaction history      │
-              │  - Suspend / Close          │   │  (calls Account via Feign)  │
-              └────────────┬────────────────┘   └────────────┬────────────────┘
-                           │ Kafka events                    │ Kafka events
-              ┌────────────▼──────────────────────────────────▼────────────────┐
-              │                    APACHE KAFKA                                 │
-              │           topics: account-events, transaction-events            │
-              └────────────────────────────┬───────────────────────────────────┘
-                                           │ consumes
-                        ┌──────────────────▼────────────────────────────┐
-                        │         NOTIFICATION SERVICE  :8083            │
-                        │  - Listens to Kafka events                     │
-                        │  - Sends email/SMS alerts (simulated in logs)  │
-                        └────────────────────────────────────────────────┘
+The application is made up of the following services:
 
-              ┌──────────────────────────────────────────────────────────┐
-              │             DISCOVERY SERVER (Eureka)  :8761             │
-              │   All services register here for service discovery       │
-              └──────────────────────────────────────────────────────────┘
-```
+* **Discovery Server** — Uses Eureka to keep track of the available services.
+* **API Gateway** — The main entry point for the application. It routes requests to the appropriate service and handles load balancing and fallback routes.
+* **Account Service** — Handles bank accounts, including creation, balance management, suspension and closing.
+* **Transaction Service** — Handles deposits, withdrawals, transfers and transaction history.
+* **Notification Service** — Listens for account and transaction events through Kafka and simulates sending notifications.
 
----
+## Main Features
 
-## 📦 Services
+### Accounts
 
-| Service              | Port | Description                                      |
-|----------------------|------|--------------------------------------------------|
-| `discovery-server`   | 8761 | Eureka service registry                          |
-| `api-gateway`        | 8080 | Single entry point, routing, circuit breakers    |
-| `account-service`    | 8081 | Account CRUD, balance management                 |
-| `transaction-service`| 8082 | Deposits, withdrawals, transfers via Feign       |
-| `notification-service`| 8083| Kafka consumer — logs simulated notifications    |
-| Kafka UI             | 9090 | Browse Kafka topics and messages                 |
-| Eureka Dashboard     | 8761 | View all registered services                     |
+The account service provides endpoints to:
 
----
+* Create and list accounts
+* Search accounts by owner name
+* Check an account's balance
+* Credit or debit an account
+* Suspend an account
+* Close an account
 
-## 🚀 Running the Application
+### Transactions
 
-### Option A — Docker Compose (recommended)
+The transaction service supports:
+
+* Deposits
+* Withdrawals
+* Transfers between accounts
+* Transaction history
+* Searching transactions by ID or reference number
+
+The transaction service communicates with the account service using **Feign Client** when it needs to interact with an account.
+
+### Events and Notifications
+
+Account and transaction operations can generate events that are published to Kafka.
+
+The notification service consumes these events and simulates email/SMS notifications by logging them.
+
+## Technologies
+
+* **Java 17**
+* **Spring Boot 3**
+* **Spring Cloud Gateway**
+* **Spring Cloud Netflix Eureka**
+* **OpenFeign**
+* **Apache Kafka**
+* **H2 Database**
+* **Maven**
+* **Docker / Docker Compose**
+
+## Running the Project
+
+To run the application use Docker Compose:
 
 ```bash
-# Build and start everything
 docker-compose up --build
+```
 
-# Stop
+To stop the application:
+
+```bash
 docker-compose down
 ```
 
-### Option B — Run each service manually
+## API
 
-**Prerequisites:** Java 17+, Maven 3.8+, Kafka running on localhost:9092
+All API requests go through the gateway:
 
-```bash
-# 1. Start Discovery Server first
-cd discovery-server && mvn spring-boot:run
-
-# 2. Start API Gateway
-cd api-gateway && mvn spring-boot:run
-
-# 3. Start Account Service
-cd account-service && mvn spring-boot:run
-
-# 4. Start Transaction Service
-cd transaction-service && mvn spring-boot:run
-
-# 5. Start Notification Service
-cd notification-service && mvn spring-boot:run
+```text
+http://localhost:8080
 ```
 
-> **Without Kafka:** All services still work; Kafka failures are caught and logged as warnings.
+## Endpoints
 
----
+### Accounts
 
-## 📡 API Reference
-
-All requests go through the **API Gateway at `http://localhost:8080`**
-
-### Accounts — `/api/accounts`
-
-| Method   | Endpoint                          | Description              |
-|----------|-----------------------------------|--------------------------|
-| `POST`   | `/api/accounts`                   | Create a new account     |
-| `GET`    | `/api/accounts`                   | List all accounts        |
-| `GET`    | `/api/accounts/{id}`              | Get account by ID        |
-| `GET`    | `/api/accounts/number/{number}`   | Get account by number    |
-| `GET`    | `/api/accounts/search?name=John`  | Search by owner name     |
-| `PATCH`  | `/api/accounts/{id}/credit?amount=500` | Credit balance      |
-| `PATCH`  | `/api/accounts/{id}/debit?amount=200`  | Debit balance       |
-| `PATCH`  | `/api/accounts/{id}/suspend`      | Suspend an account       |
-| `DELETE` | `/api/accounts/{id}`              | Close an account         |
-
-**Create Account — Request Body:**
-```json
-{
-  "ownerName": "Jane Doe",
-  "email": "jane@example.com",
-  "accountType": "CHECKING",
-  "initialDeposit": 1000.00
-}
+```text
+POST   /api/accounts
+GET    /api/accounts
+GET    /api/accounts/{id}
+GET    /api/accounts/number/{number}
+GET    /api/accounts/search?name=John
+PATCH  /api/accounts/{id}/credit
+PATCH  /api/accounts/{id}/debit
+PATCH  /api/accounts/{id}/suspend
+DELETE /api/accounts/{id}
 ```
 
-### Transactions — `/api/transactions`
+### Transactions
 
-| Method | Endpoint                              | Description               |
-|--------|---------------------------------------|---------------------------|
-| `POST` | `/api/transactions/deposit`           | Deposit money             |
-| `POST` | `/api/transactions/withdraw`          | Withdraw money            |
-| `POST` | `/api/transactions/transfer`          | Transfer between accounts |
-| `GET`  | `/api/transactions`                   | List all transactions     |
-| `GET`  | `/api/transactions/{id}`              | Get by ID                 |
-| `GET`  | `/api/transactions/reference/{ref}`   | Get by reference number   |
-| `GET`  | `/api/transactions/account/{accId}`   | Get account history       |
-
-**Transfer — Request Body:**
-```json
-{
-  "sourceAccountId": "uuid-here",
-  "destinationAccountId": "uuid-here",
-  "amount": 250.00,
-  "description": "Monthly rent"
-}
+```text
+POST /api/transactions/deposit
+POST /api/transactions/withdraw
+POST /api/transactions/transfer
+GET  /api/transactions
+GET  /api/transactions/{id}
+GET  /api/transactions/reference/{ref}
+GET  /api/transactions/account/{accId}
 ```
-
----
-
-## 🔑 Design Patterns Used
-
-- **API Gateway Pattern** — single entry point with request routing
-- **Service Registry (Eureka)** — dynamic service discovery
-- **Feign Client** — declarative HTTP client for inter-service calls
-- **Event-Driven Architecture (Kafka)** — async notifications via events
-- **Circuit Breaker** — fallback routes in API Gateway
-- **Repository Pattern** — clean data access layer
-- **DTO Pattern** — request/response separation from domain model
-
----
-
-## 🗃️ H2 Console (Dev Only)
-
-Each service exposes an H2 in-memory database console:
-- Account DB: `http://localhost:8081/h2-console` → JDBC URL: `jdbc:h2:mem:accountdb`
-- Transaction DB: `http://localhost:8082/h2-console` → JDBC URL: `jdbc:h2:mem:transactiondb`
-
----
-
-## 📊 Kafka Topics
-
-| Topic                | Producer             | Consumer             |
-|----------------------|----------------------|----------------------|
-| `account-events`     | account-service      | notification-service |
-| `transaction-events` | transaction-service  | notification-service |
-
-View messages at Kafka UI: `http://localhost:9090`
-
----
-
-## ⚠️ Notes & Next Steps
-
-For production, consider adding:
-- **Spring Security + JWT** authentication on the API Gateway
-- **PostgreSQL** instead of H2
-- **Resilience4j** circuit breaker with proper metrics
-- **Distributed tracing** with Zipkin/Sleuth
-- **Config Server** for externalized configuration
-- **Rate limiting** on the gateway
